@@ -3,34 +3,35 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Türkiye Adres Verisi — SQL Seed Generator</title>
+  <title>Türkiye Adres Verisi — SQL & EF Core Seed Studio</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: #0f172a; }
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .drop-active { border-color: #10b981 !important; background-color: rgba(16, 185, 129, 0.06) !important; }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
+<body id="dropZone" class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased transition-colors">
 
   <!-- Üst Başlık -->
-  <header class="border-b border-slate-800 bg-slate-900/70 backdrop-blur sticky top-0 z-10">
+  <header class="border-b border-slate-800 bg-slate-900/75 backdrop-blur sticky top-0 z-20">
     <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
       <div>
         <h1 class="text-xl font-bold text-white tracking-tight flex items-center gap-2">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
-          Türkiye Adres Verisi — SQL Seed Studio
+          Türkiye Adres Verisi — Seed Studio
         </h1>
         <p class="text-xs text-slate-400 mt-0.5">
-          81 İl, 973 İlçe ve Mahalle hiyerarşisi için özelleştirilebilir PostgreSQL, MSSQL ve MySQL seed üretici
+          81 İl, 973 İlçe ve Mahalle hiyerarşisi için PostgreSQL, MSSQL, MySQL ve EF Core seed üretici
         </p>
       </div>
 
       <!-- Veri Kaynağı Durumu -->
       <div class="flex items-center gap-3">
         <div id="dataStatus" class="text-xs px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300">
-          JSON kaynağı bekleniyor...
+          JSON bekleniyor (Sürükle-bırak veya seç)...
         </div>
         <label class="cursor-pointer text-xs font-medium px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition">
           JSON Yükle
@@ -46,47 +47,67 @@
     <!-- SOL PANEL: Ayarlar -->
     <section class="lg:col-span-5 space-y-5">
 
-      <!-- 1. Veritabanı ve ID Tipi -->
+      <!-- 1. Motor ve Primary Key Formatı -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-        <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">1. Motor & Primary Key Formatı</h2>
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">1. Çıktı Hedefi & Key Formatı</h2>
+          <button type="button" id="btnResetDefaults" class="text-[11px] text-slate-400 hover:text-emerald-400 transition">
+            Ayarları Sıfırla
+          </button>
+        </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs text-slate-400 mb-1.5">Veritabanı Motoru</label>
+            <label class="block text-xs text-slate-400 mb-1.5">Veritabanı / Çıktı Motoru</label>
             <select id="dbDialect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
               <option value="postgres">PostgreSQL</option>
               <option value="mssql">MSSQL (SQL Server)</option>
               <option value="mysql">MySQL / MariaDB</option>
+              <option value="efcore">C# EF Core (HasData)</option>
             </select>
           </div>
 
           <div>
             <label class="block text-xs text-slate-400 mb-1.5">ID (Primary Key) Tipi</label>
             <select id="idType" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500">
-              <option value="uuidv7">UUIDv7 (Zaman Sıralı GUID)</option>
+              <option value="uuidv7">UUIDv7 (Monotonik Zaman Sıralı)</option>
+              <option value="ulid">ULID (26 Karakter Base32)</option>
+              <option value="snowflake">Snowflake ID (64-bit BIGINT)</option>
+              <option value="comb">COMB GUID (MSSQL Sıralı)</option>
+              <option value="uuidv5">UUIDv5 (Deterministik / Sabit)</option>
               <option value="uuidv4">UUIDv4 (Rastgele GUID)</option>
               <option value="int">INT (1, 2, 3... Sıralı)</option>
             </select>
           </div>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 pt-1">
-          <label class="flex items-center gap-2.5 text-sm text-slate-300 cursor-pointer select-none">
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <label id="ddlToggleWrap" class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
             <input type="checkbox" id="includeDdl" class="w-4 h-4 rounded accent-emerald-500" />
             <span>CREATE TABLE Ekle</span>
           </label>
 
-          <label class="flex items-center gap-2.5 text-sm text-slate-300 cursor-pointer select-none">
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="includePlate" checked class="w-4 h-4 rounded accent-emerald-500" />
+            <span>Plaka Kodu</span>
+          </label>
+
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+            <input type="checkbox" id="includeIsActive" checked class="w-4 h-4 rounded accent-emerald-500" />
+            <span>IsActive Kolonu</span>
+          </label>
+
+          <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
             <input type="checkbox" id="includeAudit" checked class="w-4 h-4 rounded accent-emerald-500" />
             <span>CreatedAt / UpdatedAt</span>
           </label>
         </div>
       </div>
 
-      <!-- 2. Tablo ve Kolon İsimleri -->
+      <!-- 2. Tablo & Kolon İsimleri -->
       <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
         <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">2. Tablo & Kolon İsimleri</h2>
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">2. Tablo / Entity & Kolon İsimleri</h2>
           <div class="flex gap-1.5">
             <button type="button" id="btnPascal" class="text-xs px-2.5 py-1 rounded bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600/30">
               PascalCase
@@ -100,15 +121,15 @@
         <!-- Tablo İsimleri -->
         <div class="grid grid-cols-3 gap-2.5">
           <div>
-            <label class="block text-[11px] text-slate-400 mb-1">İller Tablosu</label>
+            <label class="block text-[11px] text-slate-400 mb-1">İller</label>
             <input type="text" id="tCities" value="Cities" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
           <div>
-            <label class="block text-[11px] text-slate-400 mb-1">İlçeler Tablosu</label>
+            <label class="block text-[11px] text-slate-400 mb-1">İlçeler</label>
             <input type="text" id="tDistricts" value="Districts" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
           <div>
-            <label class="block text-[11px] text-slate-400 mb-1">Mahalleler Tablosu</label>
+            <label class="block text-[11px] text-slate-400 mb-1">Mahalleler</label>
             <input type="text" id="tNeighborhoods" value="Neighborhoods" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
         </div>
@@ -131,82 +152,288 @@
             <label class="block text-[11px] text-slate-400 mb-1">Ad (Name) Kolonu</label>
             <input type="text" id="cName" value="Name" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
+          <div id="plateFieldWrap">
+            <label class="block text-[11px] text-slate-400 mb-1">Plaka Kodu Kolonu</label>
+            <input type="text" id="cPlate" value="PlateCode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
           <div>
             <label class="block text-[11px] text-slate-400 mb-1">Posta Kodu Kolonu</label>
             <input type="text" id="cPostal" value="PostalCode" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
-          <div>
-            <label class="block text-[11px] text-slate-400 mb-1">Batch Boyutu</label>
-            <input type="number" id="batchSize" value="500" min="50" max="1000" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          <div id="isActiveFieldWrap">
+            <label class="block text-[11px] text-slate-400 mb-1">IsActive Kolonu</label>
+            <input type="text" id="cIsActive" value="IsActive" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
-        </div>
-
-        <!-- Audit Kolon İsimleri -->
-        <div id="auditFieldsRow" class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/80">
-          <div>
+          <div id="auditCreatedWrap">
             <label class="block text-[11px] text-slate-400 mb-1">CreatedAt Kolonu</label>
             <input type="text" id="cCreated" value="CreatedAt" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
-          <div>
+          <div id="auditUpdatedWrap">
             <label class="block text-[11px] text-slate-400 mb-1">UpdatedAt Kolonu</label>
             <input type="text" id="cUpdated" value="UpdatedAt" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
           </div>
         </div>
+
+        <!-- Batch Satırı -->
+        <div id="batchSizeWrap" class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-3">
+          <label class="text-xs text-slate-400">SQL Batch Boyutu (Satır / Paket)</label>
+          <input type="number" id="batchSize" value="500" min="50" max="1000" class="w-28 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+        </div>
       </div>
 
-      <!-- 3. Çıktı Dosya Adı & İndirme -->
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-        <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">3. Çıktı Dosyası</h2>
+      <!-- 3. Kapsam Filtresi (İl Seçimi) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">3. Kapsam Filtresi (Opsiyonel)</h2>
+          <span class="text-[11px] text-slate-500">Boş bırakılırsa 81 ilin tamamı</span>
+        </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1.5">SQL Dosya Adı</label>
-          <input type="text" id="fileName" value="TurkeyAddressesSeed.sql" placeholder="TurkeyAddressesSeed.sql" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
+          <input type="text" id="cityFilter" placeholder="Plaka kodları: Örn. 02, 34, 44 (Virgülle ayırın)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500" />
+        </div>
+      </div>
+
+      <!-- 4. Esnek Dosya İsimlendirme & İndirme -->
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-200 uppercase tracking-wider">4. Çıktı Dosyası İsimlendirme</h2>
+          <select id="namingPreset" class="bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-[11px] text-emerald-300 focus:outline-none focus:border-emerald-500">
+            <option value="custom">Özel İsim (Manuel)</option>
+            <option value="auto_pascal">Otomatik: PascalCase (TurkeyAddressesSeed_...)</option>
+            <option value="auto_snake">Otomatik: snake_case (turkey_addresses_seed_...)</option>
+            <option value="auto_dated">Otomatik: Tarihli (seed_YYYYMMDD_...)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-400 mb-1.5">Dosya Adı</label>
+          <input type="text" id="fileName" value="TurkeyAddressesSeed.sql" placeholder="Dosya adını yazın veya şablon seçin" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500" />
         </div>
 
         <button id="btnDownload" disabled class="w-full py-2.5 px-4 rounded-lg font-semibold text-sm bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-white transition cursor-pointer disabled:cursor-not-allowed shadow-lg shadow-emerald-950/40">
-          SQL Dosyasını Oluştur ve İndir
+          Dosyayı Oluştur ve İndir
         </button>
       </div>
 
     </section>
 
-    <!-- SAĞ PANEL: Canlı SQL Önizleme & İstatistik -->
+    <!-- SAĞ PANEL: Canlı Önizleme & Kopyalama -->
     <section class="lg:col-span-7 flex flex-col bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-900/90">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-900/90">
         <div class="flex items-center gap-2">
-          <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Canlı SQL Önizleme</span>
-          <span class="text-[11px] text-slate-500">(İlk kayıtlar üzerinden örnek çıktı)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Canlı Kod Önizleme</span>
+          <span id="previewCityLabel" class="text-[11px] text-slate-500">(Örnek çıktı)</span>
         </div>
-        <div id="statsBadge" class="text-xs text-slate-400 font-mono">
-          0 İl · 0 İlçe · 0 Mahalle
+
+        <div class="flex items-center gap-3">
+          <div id="statsBadge" class="text-xs text-slate-400 font-mono">
+            0 İl · 0 İlçe · 0 Mahalle
+          </div>
+          <button type="button" id="btnCopy" disabled class="text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-emerald-300 border border-slate-700 transition cursor-pointer disabled:cursor-not-allowed">
+            Tümünü Kopyala
+          </button>
         </div>
       </div>
 
-      <pre id="sqlPreview" class="flex-1 p-5 text-xs font-mono text-emerald-300/90 bg-slate-950 overflow-auto leading-relaxed min-h-[460px]">-- Veri kaynağı bekleniyor...
--- Sağ üstteki "JSON Yükle" butonundan turkey_addresses.json dosyasını seçin.</pre>
+      <pre id="sqlPreview" class="flex-1 p-5 text-xs font-mono text-emerald-300/90 bg-slate-950 overflow-auto leading-relaxed min-h-[560px]">-- Veri kaynağı bekleniyor...
+-- Sağ üstteki "JSON Yükle" butonundan turkey_addresses.json dosyasını seçin veya pencereye sürükleyin.</pre>
     </section>
 
   </main>
 
   <script>
     let addressData = null;
+    const STORAGE_KEY = 'tr_address_seed_studio_v5';
 
-    // RFC 9562 Uyumlu Zaman Sıralı UUIDv7 Üretici
+    // RFC 9562 Uyumlu Monotonik Sayaçlı UUIDv7 Üretici
+    let lastUuidMs = 0n;
+    let uuidSeq = 0;
+
     function generateUUIDv7() {
-      const ms = BigInt(Date.now());
+      let nowMs = BigInt(Date.now());
+      if (nowMs === lastUuidMs) {
+        uuidSeq++;
+        if (uuidSeq > 0xfff) {
+          nowMs = lastUuidMs + 1n;
+          lastUuidMs = nowMs;
+          uuidSeq = 0;
+        }
+      } else {
+        lastUuidMs = nowMs;
+        uuidSeq = 0;
+      }
+
       const bytes = new Uint8Array(16);
       crypto.getRandomValues(bytes);
 
-      bytes[0] = Number((ms >> 40n) & 0xffn);
-      bytes[1] = Number((ms >> 32n) & 0xffn);
-      bytes[2] = Number((ms >> 24n) & 0xffn);
-      bytes[3] = Number((ms >> 16n) & 0xffn);
-      bytes[4] = Number((ms >> 8n) & 0xffn);
-      bytes[5] = Number(ms & 0xffn);
+      bytes[0] = Number((nowMs >> 40n) & 0xffn);
+      bytes[1] = Number((nowMs >> 32n) & 0xffn);
+      bytes[2] = Number((nowMs >> 24n) & 0xffn);
+      bytes[3] = Number((nowMs >> 16n) & 0xffn);
+      bytes[4] = Number((nowMs >> 8n) & 0xffn);
+      bytes[5] = Number(nowMs & 0xffn);
 
-      bytes[6] = (bytes[6] & 0x0f) | 0x70; // Version 7
-      bytes[8] = (bytes[8] & 0x3f) | 0x80; // Variant 10
+      bytes[6] = 0x70 | ((uuidSeq >> 8) & 0x0f);
+      bytes[7] = uuidSeq & 0xff;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
 
       const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+    }
+
+    // ULID Üretici (Crockford Base32 - 26 Karakter, Monotonik)
+    const CROCKFORD_BASE32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    let lastUlidMs = 0;
+    let lastUlidRand = new Uint8Array(10);
+
+    function generateULID() {
+      const now = Date.now();
+      const chars = new Array(26);
+
+      // İlk 10 karakter: 48-bit timestamp
+      let t = now;
+      for (let i = 9; i >= 0; i--) {
+        chars[i] = CROCKFORD_BASE32[t % 32];
+        t = Math.floor(t / 32);
+      }
+
+      // Son 16 karakter: 80-bit monotonik random
+      if (now === lastUlidMs) {
+        for (let i = 9; i >= 0; i--) {
+          if (lastUlidRand[i] < 255) {
+            lastUlidRand[i]++;
+            break;
+          }
+          lastUlidRand[i] = 0;
+        }
+      } else {
+        lastUlidMs = now;
+        crypto.getRandomValues(lastUlidRand);
+      }
+
+      // 80 bit -> 16 adet 5-bit Base32 karakter
+      let bitBuffer = 0;
+      let bitCount = 0;
+      let outIdx = 10;
+      for (let i = 0; i < 10; i++) {
+        bitBuffer = (bitBuffer << 8) | lastUlidRand[i];
+        bitCount += 8;
+        while (bitCount >= 5) {
+          bitCount -= 5;
+          chars[outIdx++] = CROCKFORD_BASE32[(bitBuffer >>> bitCount) & 31];
+        }
+      }
+
+      return chars.join('');
+    }
+
+    // Snowflake ID Üretici (64-bit BIGINT, Custom Epoch: 2025-01-01)
+    const SNOWFLAKE_EPOCH = 1735689600000n;
+    let lastSnowMs = 0n;
+    let snowSeq = 0n;
+
+    function generateSnowflake() {
+      let nowMs = BigInt(Date.now());
+      if (nowMs === lastSnowMs) {
+        snowSeq = (snowSeq + 1n) & 4095n;
+        if (snowSeq === 0n) {
+          nowMs = lastSnowMs + 1n;
+          lastSnowMs = nowMs;
+        }
+      } else {
+        lastSnowMs = nowMs;
+        snowSeq = 0n;
+      }
+      const workerId = 1n;
+      const id = ((nowMs - SNOWFLAKE_EPOCH) << 22n) | (workerId << 12n) | snowSeq;
+      return id.toString();
+    }
+
+    // MSSQL COMB GUID (SequentialGuidType.SequentialAtEnd)
+    let lastCombTicks = 0n;
+    function generateCombGuid() {
+      let nowTicks = BigInt(Date.now()) * 10000n + BigInt(uuidSeq++);
+      if (nowTicks <= lastCombTicks) {
+        nowTicks = lastCombTicks + 1n;
+      }
+      lastCombTicks = nowTicks;
+
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+      bytes[10] = Number((nowTicks >> 40n) & 0xffn);
+      bytes[11] = Number((nowTicks >> 32n) & 0xffn);
+      bytes[12] = Number((nowTicks >> 24n) & 0xffn);
+      bytes[13] = Number((nowTicks >> 16n) & 0xffn);
+      bytes[14] = Number((nowTicks >> 8n) & 0xffn);
+      bytes[15] = Number(nowTicks & 0xffn);
+
+      const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+    }
+
+    // RFC 4122 Uyumlu Senkron SHA-1 Tabanlı Deterministik UUIDv5 Üretici
+    const UUIDV5_NAMESPACE = new Uint8Array([
+      0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1,
+      0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8
+    ]);
+
+    function sha1Bytes(data) {
+      const msgLen = data.length;
+      const bitLen = msgLen * 8;
+      const padLen = ((msgLen + 8) >> 6 << 6) + 64;
+      const buf = new Uint8Array(padLen);
+      buf.set(data);
+      buf[msgLen] = 0x80;
+      const view = new DataView(buf.buffer);
+      view.setUint32(padLen - 4, bitLen >>> 0, false);
+      view.setUint32(padLen - 8, Math.floor(bitLen / 0x100000000), false);
+
+      let h0 = 0x67452301, h1 = 0xEFCDAB89, h2 = 0x98BADCFE, h3 = 0x10325476, h4 = 0xC3D2E1F0;
+      const w = new Uint32Array(80);
+
+      for (let i = 0; i < padLen; i += 64) {
+        for (let j = 0; j < 16; j++) w[j] = view.getUint32(i + j * 4, false);
+        for (let j = 16; j < 80; j++) {
+          const x = w[j - 3] ^ w[j - 8] ^ w[j - 14] ^ w[j - 16];
+          w[j] = (x << 1) | (x >>> 31);
+        }
+
+        let a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (let j = 0; j < 80; j++) {
+          let f, k;
+          if (j < 20) { f = (b & c) | (~b & d); k = 0x5A827999; }
+          else if (j < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+          else if (j < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+          else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+
+          const temp = (((a << 5) | (a >>> 27)) + f + e + k + w[j]) >>> 0;
+          e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = temp;
+        }
+        h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0; h4 = (h4 + e) >>> 0;
+      }
+
+      const out = new Uint8Array(20);
+      const outView = new DataView(out.buffer);
+      outView.setUint32(0, h0, false); outView.setUint32(4, h1, false);
+      outView.setUint32(8, h2, false); outView.setUint32(12, h3, false);
+      outView.setUint32(16, h4, false);
+      return out;
+    }
+
+    function generateUUIDv5(name) {
+      const nameBytes = new TextEncoder().encode(name);
+      const combined = new Uint8Array(UUIDV5_NAMESPACE.length + nameBytes.length);
+      combined.set(UUIDV5_NAMESPACE);
+      combined.set(nameBytes, UUIDV5_NAMESPACE.length);
+
+      const hash = sha1Bytes(combined).slice(0, 16);
+      hash[6] = (hash[6] & 0x0f) | 0x50;
+      hash[8] = (hash[8] & 0x3f) | 0x80;
+
+      const hex = Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
       return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
     }
 
@@ -218,11 +445,77 @@
       return String(val ?? '').trim().replace(/'/g, "''");
     }
 
+    function escapeCSharp(val) {
+      return String(val ?? '').trim().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    }
+
+    function getFilteredKeys() {
+      if (!addressData) return [];
+      const allKeys = Object.keys(addressData).sort((a, b) => Number(a) - Number(b));
+      const filterRaw = document.getElementById('cityFilter').value.trim();
+      if (!filterRaw) return allKeys;
+
+      const wanted = new Set(
+        filterRaw.split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+          .map(s => String(parseInt(s, 10)).padStart(2, '0'))
+      );
+
+      return allKeys.filter(k => wanted.has(String(parseInt(k, 10)).padStart(2, '0')));
+    }
+
+    function applyFileNamePreset() {
+      const preset = document.getElementById('namingPreset').value;
+      const dialect = document.getElementById('dbDialect').value;
+      const idType = document.getElementById('idType').value;
+      const fileInput = document.getElementById('fileName');
+      const ext = dialect === 'efcore' ? 'cs' : 'sql';
+
+      if (preset === 'custom') {
+        const current = fileInput.value.trim();
+        if (current) {
+          fileInput.value = current.replace(/\.(sql|cs)$/i, '') + '.' + ext;
+        }
+        return;
+      }
+
+      const dialectTag = {
+        postgres: 'PostgreSql',
+        mssql: 'MsSql',
+        mysql: 'MySql',
+        efcore: 'EfCore'
+      }[dialect];
+
+      const idTagMap = {
+        uuidv7: 'UuidV7',
+        ulid: 'Ulid',
+        snowflake: 'Snowflake',
+        comb: 'CombGuid',
+        uuidv5: 'UuidV5',
+        uuidv4: 'UuidV4',
+        int: 'Int'
+      };
+      const idTag = idTagMap[idType] || 'Id';
+
+      if (preset === 'auto_pascal') {
+        fileInput.value = `TurkeyAddressesSeed_${dialectTag}_${idTag}.${ext}`;
+      } else if (preset === 'auto_snake') {
+        fileInput.value = `turkey_addresses_seed_${dialect}_${idType}.${ext}`;
+      } else if (preset === 'auto_dated') {
+        const d = new Date();
+        const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+        fileInput.value = `turkey_addresses_${dialect}_${ymd}.${ext}`;
+      }
+    }
+
     function getConfig() {
       return {
         dialect: document.getElementById('dbDialect').value,
         idType: document.getElementById('idType').value,
         includeDdl: document.getElementById('includeDdl').checked,
+        includePlate: document.getElementById('includePlate').checked,
+        includeIsActive: document.getElementById('includeIsActive').checked,
         includeAudit: document.getElementById('includeAudit').checked,
         tCities: document.getElementById('tCities').value.trim() || 'Cities',
         tDistricts: document.getElementById('tDistricts').value.trim() || 'Districts',
@@ -231,22 +524,180 @@
         cCityId: document.getElementById('cCityId').value.trim() || 'CityId',
         cDistrictId: document.getElementById('cDistrictId').value.trim() || 'DistrictId',
         cName: document.getElementById('cName').value.trim() || 'Name',
+        cPlate: document.getElementById('cPlate').value.trim() || 'PlateCode',
         cPostal: document.getElementById('cPostal').value.trim() || 'PostalCode',
+        cIsActive: document.getElementById('cIsActive').value.trim() || 'IsActive',
         cCreated: document.getElementById('cCreated').value.trim() || 'CreatedAt',
         cUpdated: document.getElementById('cUpdated').value.trim() || 'UpdatedAt',
         batchSize: Math.max(10, Math.min(1000, parseInt(document.getElementById('batchSize').value) || 500)),
+        cityFilter: document.getElementById('cityFilter').value,
+        namingPreset: document.getElementById('namingPreset').value,
         fileName: document.getElementById('fileName').value.trim() || 'TurkeyAddressesSeed.sql'
       };
     }
 
-    function buildSql(isPreview = false) {
+    function saveSettings() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(getConfig()));
+      } catch (_) {}
+    }
+
+    function loadSettings() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const cfg = JSON.parse(raw);
+        if (cfg.dialect) document.getElementById('dbDialect').value = cfg.dialect;
+        if (cfg.idType) document.getElementById('idType').value = cfg.idType;
+        if (typeof cfg.includeDdl === 'boolean') document.getElementById('includeDdl').checked = cfg.includeDdl;
+        if (typeof cfg.includePlate === 'boolean') document.getElementById('includePlate').checked = cfg.includePlate;
+        if (typeof cfg.includeIsActive === 'boolean') document.getElementById('includeIsActive').checked = cfg.includeIsActive;
+        if (typeof cfg.includeAudit === 'boolean') document.getElementById('includeAudit').checked = cfg.includeAudit;
+        if (cfg.tCities) document.getElementById('tCities').value = cfg.tCities;
+        if (cfg.tDistricts) document.getElementById('tDistricts').value = cfg.tDistricts;
+        if (cfg.tNeighborhoods) document.getElementById('tNeighborhoods').value = cfg.tNeighborhoods;
+        if (cfg.cId) document.getElementById('cId').value = cfg.cId;
+        if (cfg.cCityId) document.getElementById('cCityId').value = cfg.cCityId;
+        if (cfg.cDistrictId) document.getElementById('cDistrictId').value = cfg.cDistrictId;
+        if (cfg.cName) document.getElementById('cName').value = cfg.cName;
+        if (cfg.cPlate) document.getElementById('cPlate').value = cfg.cPlate;
+        if (cfg.cPostal) document.getElementById('cPostal').value = cfg.cPostal;
+        if (cfg.cIsActive) document.getElementById('cIsActive').value = cfg.cIsActive;
+        if (cfg.cCreated) document.getElementById('cCreated').value = cfg.cCreated;
+        if (cfg.cUpdated) document.getElementById('cUpdated').value = cfg.cUpdated;
+        if (cfg.batchSize) document.getElementById('batchSize').value = cfg.batchSize;
+        if (typeof cfg.cityFilter === 'string') document.getElementById('cityFilter').value = cfg.cityFilter;
+        if (cfg.namingPreset) document.getElementById('namingPreset').value = cfg.namingPreset;
+        if (cfg.fileName) document.getElementById('fileName').value = cfg.fileName;
+      } catch (_) {}
+    }
+
+    function syncUiVisibility() {
+      const cfg = getConfig();
+      const isEf = cfg.dialect === 'efcore';
+      document.getElementById('ddlToggleWrap').style.opacity = isEf ? '0.4' : '1';
+      document.getElementById('includeDdl').disabled = isEf;
+      document.getElementById('batchSizeWrap').style.opacity = isEf ? '0.4' : '1';
+      document.getElementById('plateFieldWrap').style.opacity = cfg.includePlate ? '1' : '0.4';
+      document.getElementById('isActiveFieldWrap').style.opacity = cfg.includeIsActive ? '1' : '0.4';
+      document.getElementById('auditCreatedWrap').style.opacity = cfg.includeAudit ? '1' : '0.4';
+      document.getElementById('auditUpdatedWrap').style.opacity = cfg.includeAudit ? '1' : '0.4';
+    }
+
+    // Ortak ID Üretici Fabrika
+    function createIdGenerator(idType, isCSharp) {
+      let seqCity = 0, seqDist = 0, seqNeigh = 0;
+      const wrapGuid = (g) => (isCSharp ? `Guid.Parse("${g}")` : `'${g}'`);
+      const wrapStr = (s) => (isCSharp ? `"${s}"` : `'${s}'`);
+
+      return (type, deterministicKey) => {
+        if (idType === 'uuidv7') return wrapGuid(generateUUIDv7());
+        if (idType === 'ulid') return wrapStr(generateULID());
+        if (idType === 'snowflake') return isCSharp ? `${generateSnowflake()}L` : generateSnowflake();
+        if (idType === 'comb') return wrapGuid(generateCombGuid());
+        if (idType === 'uuidv5') return wrapGuid(generateUUIDv5(deterministicKey));
+        if (idType === 'uuidv4') return wrapGuid(generateUUIDv4());
+        if (type === 'city') return String(++seqCity);
+        if (type === 'district') return String(++seqDist);
+        return String(++seqNeigh);
+      };
+    }
+
+    // C# EF Core HasData Üretici
+    function buildEfCoreSeed(cfg, keysToProcess, isPreview) {
+      const nextId = createIdGenerator(cfg.idType, true);
+      const cityLines = [], distLines = [], neighLines = [];
+      const fixedDateExpr = 'new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)';
+
+      for (const ilKodu of keysToProcess) {
+        const ilObj = addressData[ilKodu];
+        if (!ilObj || !ilObj.il_adi) continue;
+
+        const plateNum = parseInt(ilKodu, 10);
+        const cityKey = `TR:CITY:${plateNum}`;
+        const cityId = nextId('city', cityKey);
+
+        const cProps = [
+          `${cfg.cId} = ${cityId}`,
+          ...(cfg.includePlate ? [`${cfg.cPlate} = ${plateNum}`] : []),
+          `${cfg.cName} = "${escapeCSharp(ilObj.il_adi)}"`,
+          ...(cfg.includeIsActive ? [`${cfg.cIsActive} = true`] : []),
+          ...(cfg.includeAudit ? [`${cfg.cCreated} = ${fixedDateExpr}`] : [])
+        ];
+        cityLines.push(`            new { ${cProps.join(', ')} }`);
+
+        const districts = Object.values(ilObj.ilceler || {}).sort((a, b) => a.ilce_adi.localeCompare(b.ilce_adi, 'tr'));
+        const distList = isPreview ? districts.slice(0, 2) : districts;
+
+        for (const dist of distList) {
+          const distKey = `${cityKey}:DIST:${dist.ilce_adi.trim()}`;
+          const distId = nextId('district', distKey);
+
+          const dProps = [
+            `${cfg.cId} = ${distId}`,
+            `${cfg.cCityId} = ${cityId}`,
+            `${cfg.cName} = "${escapeCSharp(dist.ilce_adi)}"`,
+            ...(cfg.includeIsActive ? [`${cfg.cIsActive} = true`] : []),
+            ...(cfg.includeAudit ? [`${cfg.cCreated} = ${fixedDateExpr}`] : [])
+          ];
+          distLines.push(`            new { ${dProps.join(', ')} }`);
+
+          const neighs = [...(dist.mahalleler || [])].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+          const neighList = isPreview ? neighs.slice(0, 4) : neighs;
+
+          for (const n of neighList) {
+            const neighKey = `${distKey}:NEIGH:${n.name.trim()}:${(n.postal_code || '').trim()}`;
+            const nId = nextId('neighborhood', neighKey);
+
+            const nProps = [
+              `${cfg.cId} = ${nId}`,
+              `${cfg.cDistrictId} = ${distId}`,
+              `${cfg.cName} = "${escapeCSharp(n.name)}"`,
+              `${cfg.cPostal} = "${escapeCSharp(n.postal_code)}"`,
+              ...(cfg.includeIsActive ? [`${cfg.cIsActive} = true`] : []),
+              ...(cfg.includeAudit ? [`${cfg.cCreated} = ${fixedDateExpr}`] : [])
+            ];
+            neighLines.push(`            new { ${nProps.join(', ')} }`);
+          }
+        }
+      }
+
+      const out = [];
+      out.push(`// Turkey Address EF Core HasData Seed (ID: ${cfg.idType.toUpperCase()})`);
+      out.push(`using Microsoft.EntityFrameworkCore;\n`);
+      out.push(`public static class TurkeyAddressModelBuilderExtensions`);
+      out.push(`{`);
+      out.push(`    public static void SeedTurkeyAddresses(this ModelBuilder modelBuilder)`);
+      out.push(`    {`);
+      out.push(`        modelBuilder.Entity("${cfg.tCities}").HasData(\n${cityLines.join(',\n')}\n        );\n`);
+      out.push(`        modelBuilder.Entity("${cfg.tDistricts}").HasData(\n${distLines.join(',\n')}\n        );\n`);
+      out.push(`        modelBuilder.Entity("${cfg.tNeighborhoods}").HasData(\n${neighLines.join(',\n')}\n        );`);
+      if (isPreview) out.push(`\n        // ... (Önizleme kısaltıldı — tüm kayıtlar indirilen .cs dosyasında yer alır)`);
+      out.push(`    }`);
+      out.push(`}`);
+      return out.join('\n');
+    }
+
+    // SQL Seed Üretici (PostgreSQL, MSSQL, MySQL)
+    function buildOutput(isPreview = false) {
       if (!addressData) return '';
       const cfg = getConfig();
+      const filteredKeys = getFilteredKeys();
+      const keysToProcess = isPreview ? filteredKeys.slice(0, 1) : filteredKeys;
+
+      if (cfg.dialect === 'efcore') {
+        return buildEfCoreSeed(cfg, keysToProcess, isPreview);
+      }
 
       const q = (id) => {
         if (cfg.dialect === 'postgres') return `"${id}"`;
         if (cfg.dialect === 'mssql') return `[${id}]`;
         return `\`${id}\``;
+      };
+
+      const sqlStr = (val) => {
+        const escaped = escapeSql(val);
+        return cfg.dialect === 'mssql' ? `N'${escaped}'` : `'${escaped}'`;
       };
 
       const utcNow = () => {
@@ -255,11 +706,27 @@
         return "UTC_TIMESTAMP()";
       };
 
+      const boolColDef = () => {
+        if (cfg.dialect === 'postgres') return 'BOOLEAN NOT NULL DEFAULT TRUE';
+        if (cfg.dialect === 'mssql') return 'BIT NOT NULL DEFAULT 1';
+        return 'TINYINT(1) NOT NULL DEFAULT 1';
+      };
+
+      const boolVal = () => (cfg.dialect === 'postgres' ? 'TRUE' : '1');
+
       const idColDef = () => {
         if (cfg.idType === 'int') return 'INT';
+        if (cfg.idType === 'snowflake') return 'BIGINT';
+        if (cfg.idType === 'ulid') return 'CHAR(26)';
         if (cfg.dialect === 'postgres') return 'UUID';
         if (cfg.dialect === 'mssql') return 'UNIQUEIDENTIFIER';
         return 'CHAR(36)';
+      };
+
+      const plateColDef = () => {
+        if (cfg.dialect === 'postgres') return 'SMALLINT';
+        if (cfg.dialect === 'mssql') return 'TINYINT';
+        return 'TINYINT UNSIGNED';
       };
 
       const dtColDef = () => {
@@ -269,19 +736,11 @@
       };
 
       const strType = (len) => cfg.dialect === 'mssql' ? `NVARCHAR(${len})` : `VARCHAR(${len})`;
-
-      let seqCity = 0, seqDist = 0, seqNeigh = 0;
-      const nextId = (type) => {
-        if (cfg.idType === 'uuidv7') return `'${generateUUIDv7()}'`;
-        if (cfg.idType === 'uuidv4') return `'${generateUUIDv4()}'`;
-        if (type === 'city') return String(++seqCity);
-        if (type === 'district') return String(++seqDist);
-        return String(++seqNeigh);
-      };
+      const nextId = createIdGenerator(cfg.idType, false);
 
       const lines = [];
       lines.push(`-- Turkey Address Seed Data (${cfg.dialect.toUpperCase()} | ID: ${cfg.idType.toUpperCase()})`);
-      if (cfg.dialect === 'mssql') lines.push('BEGIN TRANSACTION;\n');
+      if (cfg.dialect === 'mssql') lines.push('SET NOCOUNT ON;\nBEGIN TRANSACTION;\n');
       else if (cfg.dialect === 'mysql') lines.push('START TRANSACTION;\n');
       else lines.push('BEGIN;\n');
 
@@ -292,91 +751,146 @@
       const cCityId = q(cfg.cCityId);
       const cDistrictId = q(cfg.cDistrictId);
       const cName = q(cfg.cName);
+      const cPlate = q(cfg.cPlate);
       const cPostal = q(cfg.cPostal);
+      const cIsActive = q(cfg.cIsActive);
       const cCreated = q(cfg.cCreated);
       const cUpdated = q(cfg.cUpdated);
 
       if (cfg.includeDdl) {
+        const isActiveDdl = cfg.includeIsActive ? `,\n    ${cIsActive} ${boolColDef()}` : '';
         const auditDdl = cfg.includeAudit ? `,\n    ${cCreated} ${dtColDef()} NOT NULL,\n    ${cUpdated} ${dtColDef()} NULL` : '';
-        lines.push(`CREATE TABLE ${tCities} (\n    ${cId} ${idColDef()} PRIMARY KEY,\n    ${cName} ${strType(100)} NOT NULL${auditDdl}\n);\n`);
-        lines.push(`CREATE TABLE ${tDistricts} (\n    ${cId} ${idColDef()} PRIMARY KEY,\n    ${cCityId} ${idColDef()} NOT NULL,\n    ${cName} ${strType(100)} NOT NULL${auditDdl},\n    FOREIGN KEY (${cCityId}) REFERENCES ${tCities}(${cId}) ON DELETE CASCADE\n);\n`);
-        lines.push(`CREATE TABLE ${tNeighborhoods} (\n    ${cId} ${idColDef()} PRIMARY KEY,\n    ${cDistrictId} ${idColDef()} NOT NULL,\n    ${cName} ${strType(150)} NOT NULL,\n    ${cPostal} ${strType(10)} NOT NULL${auditDdl},\n    FOREIGN KEY (${cDistrictId}) REFERENCES ${tDistricts}(${cId}) ON DELETE CASCADE\n);\n`);
+        const plateDdl = cfg.includePlate ? `,\n    ${cPlate} ${plateColDef()} NOT NULL UNIQUE` : '';
+        lines.push(`CREATE TABLE ${tCities} (\n    ${cId} ${idColDef()} PRIMARY KEY${plateDdl},\n    ${cName} ${strType(100)} NOT NULL${isActiveDdl}${auditDdl}\n);\n`);
+        lines.push(`CREATE TABLE ${tDistricts} (\n    ${cId} ${idColDef()} PRIMARY KEY,\n    ${cCityId} ${idColDef()} NOT NULL,\n    ${cName} ${strType(100)} NOT NULL${isActiveDdl}${auditDdl},\n    FOREIGN KEY (${cCityId}) REFERENCES ${tCities}(${cId}) ON DELETE CASCADE\n);\n`);
+        lines.push(`CREATE TABLE ${tNeighborhoods} (\n    ${cId} ${idColDef()} PRIMARY KEY,\n    ${cDistrictId} ${idColDef()} NOT NULL,\n    ${cName} ${strType(150)} NOT NULL,\n    ${cPostal} ${strType(10)} NOT NULL${isActiveDdl}${auditDdl},\n    FOREIGN KEY (${cDistrictId}) REFERENCES ${tDistricts}(${cId}) ON DELETE CASCADE\n);\n`);
       }
 
-      const cityCols = cfg.includeAudit ? `(${cId}, ${cName}, ${cCreated}, ${cUpdated})` : `(${cId}, ${cName})`;
-      const distCols = cfg.includeAudit ? `(${cId}, ${cCityId}, ${cName}, ${cCreated}, ${cUpdated})` : `(${cId}, ${cCityId}, ${cName})`;
-      const neighCols = cfg.includeAudit ? `(${cId}, ${cDistrictId}, ${cName}, ${cPostal}, ${cCreated}, ${cUpdated})` : `(${cId}, ${cDistrictId}, ${cName}, ${cPostal})`;
-      const nowExpr = utcNow();
+      const cityColsList = [
+        cId,
+        ...(cfg.includePlate ? [cPlate] : []),
+        cName,
+        ...(cfg.includeIsActive ? [cIsActive] : []),
+        ...(cfg.includeAudit ? [cCreated, cUpdated] : [])
+      ];
+      const distColsList = [
+        cId,
+        cCityId,
+        cName,
+        ...(cfg.includeIsActive ? [cIsActive] : []),
+        ...(cfg.includeAudit ? [cCreated, cUpdated] : [])
+      ];
+      const neighColsList = [
+        cId,
+        cDistrictId,
+        cName,
+        cPostal,
+        ...(cfg.includeIsActive ? [cIsActive] : []),
+        ...(cfg.includeAudit ? [cCreated, cUpdated] : [])
+      ];
 
-      const writeBatch = (values) => {
-        if (!values.length) return;
+      const cityCols = `(${cityColsList.join(', ')})`;
+      const distCols = `(${distColsList.join(', ')})`;
+      const neighCols = `(${neighColsList.join(', ')})`;
+      const nowExpr = utcNow();
+      const activeExpr = boolVal();
+
+      const flushBatch = (tableName, colsExpr, rows) => {
+        if (!rows.length) return;
         if (cfg.dialect === 'postgres') {
-          lines.push(`INSERT INTO ${tNeighborhoods} ${neighCols} VALUES\n${values.join(',\n')}\nON CONFLICT (${cId}) DO NOTHING;\n`);
+          lines.push(`INSERT INTO ${tableName} ${colsExpr} VALUES\n${rows.join(',\n')}\nON CONFLICT (${cId}) DO NOTHING;\n`);
         } else if (cfg.dialect === 'mysql') {
-          lines.push(`INSERT IGNORE INTO ${tNeighborhoods} ${neighCols} VALUES\n${values.join(',\n')};\n`);
+          lines.push(`INSERT IGNORE INTO ${tableName} ${colsExpr} VALUES\n${rows.join(',\n')};\n`);
         } else {
-          lines.push(`INSERT INTO ${tNeighborhoods} ${neighCols} VALUES\n${values.join(',\n')};\n`);
+          lines.push(`INSERT INTO ${tableName} ${colsExpr}`);
+          lines.push(`SELECT * FROM (VALUES\n${rows.join(',\n')}\n) AS src ${colsExpr}`);
+          lines.push(`WHERE NOT EXISTS (SELECT 1 FROM ${tableName} t WHERE t.${cId} = src.${cId});\n`);
         }
       };
 
-      const sortedKeys = Object.keys(addressData).sort((a, b) => Number(a) - Number(b));
-      const keysToProcess = isPreview ? sortedKeys.slice(0, 1) : sortedKeys;
+      const cityBatch = [];
+      const distBatch = [];
+      const neighBatch = [];
 
       for (const ilKodu of keysToProcess) {
         const ilObj = addressData[ilKodu];
         if (!ilObj || !ilObj.il_adi) continue;
 
-        const cityId = nextId('city');
-        const cityVals = cfg.includeAudit
-          ? `(${cityId}, '${escapeSql(ilObj.il_adi)}', ${nowExpr}, NULL)`
-          : `(${cityId}, '${escapeSql(ilObj.il_adi)}')`;
+        const plateNum = parseInt(ilKodu, 10);
+        const cityKey = `TR:CITY:${plateNum}`;
+        const cityId = nextId('city', cityKey);
 
-        if (cfg.dialect === 'postgres') lines.push(`INSERT INTO ${tCities} ${cityCols} VALUES ${cityVals} ON CONFLICT (${cId}) DO NOTHING;`);
-        else if (cfg.dialect === 'mysql') lines.push(`INSERT IGNORE INTO ${tCities} ${cityCols} VALUES ${cityVals};`);
-        else lines.push(`INSERT INTO ${tCities} ${cityCols} VALUES ${cityVals};`);
+        const cityRowParts = [
+          cityId,
+          ...(cfg.includePlate ? [String(plateNum)] : []),
+          sqlStr(ilObj.il_adi),
+          ...(cfg.includeIsActive ? [activeExpr] : []),
+          ...(cfg.includeAudit ? [nowExpr, 'NULL'] : [])
+        ];
+        cityBatch.push(`(${cityRowParts.join(', ')})`);
 
         const districts = Object.values(ilObj.ilceler || {}).sort((a, b) => a.ilce_adi.localeCompare(b.ilce_adi, 'tr'));
         const distList = isPreview ? districts.slice(0, 2) : districts;
-        let batch = [];
 
         for (const dist of distList) {
-          const distId = nextId('district');
-          const distVals = cfg.includeAudit
-            ? `(${distId}, ${cityId}, '${escapeSql(dist.ilce_adi)}', ${nowExpr}, NULL)`
-            : `(${distId}, ${cityId}, '${escapeSql(dist.ilce_adi)}')`;
+          const distKey = `${cityKey}:DIST:${dist.ilce_adi.trim()}`;
+          const distId = nextId('district', distKey);
 
-          if (cfg.dialect === 'postgres') lines.push(`INSERT INTO ${tDistricts} ${distCols} VALUES ${distVals} ON CONFLICT (${cId}) DO NOTHING;`);
-          else if (cfg.dialect === 'mysql') lines.push(`INSERT IGNORE INTO ${tDistricts} ${distCols} VALUES ${distVals};`);
-          else lines.push(`INSERT INTO ${tDistricts} ${distCols} VALUES ${distVals};`);
+          const distRowParts = [
+            distId,
+            cityId,
+            sqlStr(dist.ilce_adi),
+            ...(cfg.includeIsActive ? [activeExpr] : []),
+            ...(cfg.includeAudit ? [nowExpr, 'NULL'] : [])
+          ];
+          distBatch.push(`(${distRowParts.join(', ')})`);
 
           const neighs = [...(dist.mahalleler || [])].sort((a, b) => a.name.localeCompare(b.name, 'tr'));
           const neighList = isPreview ? neighs.slice(0, 4) : neighs;
 
           for (const n of neighList) {
-            const nId = nextId('neighborhood');
-            const nVal = cfg.includeAudit
-              ? `(${nId}, ${distId}, '${escapeSql(n.name)}', '${escapeSql(n.postal_code)}', ${nowExpr}, NULL)`
-              : `(${nId}, ${distId}, '${escapeSql(n.name)}', '${escapeSql(n.postal_code)}')`;
-            batch.push(nVal);
+            const neighKey = `${distKey}:NEIGH:${n.name.trim()}:${(n.postal_code || '').trim()}`;
+            const nId = nextId('neighborhood', neighKey);
 
-            if (batch.length >= cfg.batchSize) {
-              writeBatch(batch);
-              batch = [];
-            }
+            const nRowParts = [
+              nId,
+              distId,
+              sqlStr(n.name),
+              sqlStr(n.postal_code),
+              ...(cfg.includeIsActive ? [activeExpr] : []),
+              ...(cfg.includeAudit ? [nowExpr, 'NULL'] : [])
+            ];
+            neighBatch.push(`(${nRowParts.join(', ')})`);
           }
         }
-        writeBatch(batch);
       }
 
-      if (isPreview) lines.push('-- ... (Önizleme kısaltıldı — tüm veri indirme dosyasında yer alır)');
+      for (let i = 0; i < cityBatch.length; i += cfg.batchSize) {
+        flushBatch(tCities, cityCols, cityBatch.slice(i, i + cfg.batchSize));
+      }
+
+      for (let i = 0; i < distBatch.length; i += cfg.batchSize) {
+        flushBatch(tDistricts, distCols, distBatch.slice(i, i + cfg.batchSize));
+      }
+
+      for (let i = 0; i < neighBatch.length; i += cfg.batchSize) {
+        flushBatch(tNeighborhoods, neighCols, neighBatch.slice(i, i + cfg.batchSize));
+      }
+
+      if (isPreview) lines.push('-- ... (Önizleme kısaltıldı — tüm seçili veriler indirme/kopyalama çıktısında yer alır)');
       lines.push('COMMIT;');
       return lines.join('\n');
     }
 
     function updateStatsAndPreview() {
+      syncUiVisibility();
+      saveSettings();
+
       if (!addressData) return;
+
+      const filteredKeys = getFilteredKeys();
       let cCount = 0, dCount = 0, nCount = 0;
-      for (const k of Object.keys(addressData)) {
+      for (const k of filteredKeys) {
         const il = addressData[k];
         if (!il || !il.il_adi) continue;
         cCount++;
@@ -385,14 +899,18 @@
         for (const d of dists) nCount += (d.mahalleler || []).length;
       }
 
+      const firstCity = filteredKeys.length && addressData[filteredKeys[0]] ? addressData[filteredKeys[0]].il_adi : '-';
+      document.getElementById('previewCityLabel').textContent = `(Örnek: ${firstCity})`;
       document.getElementById('statsBadge').textContent = `${cCount} İl · ${dCount} İlçe · ${nCount.toLocaleString('tr-TR')} Mahalle`;
       document.getElementById('dataStatus').className = 'text-xs px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300';
-      document.getElementById('dataStatus').textContent = `Veri Hazır (${cCount} İl yüklendi)`;
-      document.getElementById('btnDownload').disabled = false;
-      document.getElementById('sqlPreview').textContent = buildSql(true);
+      document.getElementById('dataStatus').textContent = `Veri Hazır (${cCount} İl seçili)`;
+      document.getElementById('btnDownload').disabled = cCount === 0;
+      document.getElementById('btnCopy').disabled = cCount === 0;
+      document.getElementById('sqlPreview').textContent = cCount > 0
+        ? buildOutput(true)
+        : '-- Girilen plaka filtresine uygun il bulunamadı.';
     }
 
-    // Hazır İsimlendirme Presetleri
     document.getElementById('btnPascal').addEventListener('click', () => {
       document.getElementById('tCities').value = 'Cities';
       document.getElementById('tDistricts').value = 'Districts';
@@ -401,7 +919,9 @@
       document.getElementById('cCityId').value = 'CityId';
       document.getElementById('cDistrictId').value = 'DistrictId';
       document.getElementById('cName').value = 'Name';
+      document.getElementById('cPlate').value = 'PlateCode';
       document.getElementById('cPostal').value = 'PostalCode';
+      document.getElementById('cIsActive').value = 'IsActive';
       document.getElementById('cCreated').value = 'CreatedAt';
       document.getElementById('cUpdated').value = 'UpdatedAt';
       updateStatsAndPreview();
@@ -415,28 +935,47 @@
       document.getElementById('cCityId').value = 'city_id';
       document.getElementById('cDistrictId').value = 'district_id';
       document.getElementById('cName').value = 'name';
+      document.getElementById('cPlate').value = 'plate_code';
       document.getElementById('cPostal').value = 'postal_code';
+      document.getElementById('cIsActive').value = 'is_active';
       document.getElementById('cCreated').value = 'created_at';
       document.getElementById('cUpdated').value = 'updated_at';
       updateStatsAndPreview();
     });
 
-    document.getElementById('includeAudit').addEventListener('change', (e) => {
-      document.getElementById('auditFieldsRow').style.opacity = e.target.checked ? '1' : '0.4';
+    document.getElementById('namingPreset').addEventListener('change', () => {
+      applyFileNamePreset();
       updateStatsAndPreview();
     });
 
-    // Tüm input değişikliklerinde canlı önizlemeyi güncelle
+    document.getElementById('dbDialect').addEventListener('change', () => {
+      applyFileNamePreset();
+      updateStatsAndPreview();
+    });
+
+    document.getElementById('idType').addEventListener('change', () => {
+      applyFileNamePreset();
+      updateStatsAndPreview();
+    });
+
+    document.getElementById('fileName').addEventListener('input', () => {
+      document.getElementById('namingPreset').value = 'custom';
+      saveSettings();
+    });
+
+    document.getElementById('btnResetDefaults').addEventListener('click', () => {
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    });
+
     document.querySelectorAll('input, select').forEach(el => {
-      if (el.id !== 'jsonFileInput') {
+      if (!['jsonFileInput', 'fileName'].includes(el.id)) {
         el.addEventListener('input', updateStatsAndPreview);
         el.addEventListener('change', updateStatsAndPreview);
       }
     });
 
-    // Dosya seçici ile JSON yükleme
-    document.getElementById('jsonFileInput').addEventListener('change', (e) => {
-      const file = e.target.files[0];
+    function handleJsonFile(file) {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
@@ -448,21 +987,70 @@
         }
       };
       reader.readAsText(file, 'utf-8');
+    }
+
+    document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+      handleJsonFile(e.target.files[0]);
     });
 
-    // Tam SQL dosyasını üret ve indir
+    const dropZone = document.getElementById('dropZone');
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('drop-active');
+    });
+    dropZone.addEventListener('dragleave', () => {
+      dropZone.classList.remove('drop-active');
+    });
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('drop-active');
+      if (e.dataTransfer.files.length) {
+        handleJsonFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    document.getElementById('btnCopy').addEventListener('click', async () => {
+      if (!addressData) return;
+      const btn = document.getElementById('btnCopy');
+      const originalText = btn.textContent;
+      btn.textContent = 'Üretiliyor...';
+      btn.disabled = true;
+
+      setTimeout(async () => {
+        try {
+          const fullOutput = buildOutput(false);
+          await navigator.clipboard.writeText(fullOutput);
+          btn.textContent = 'Kopyalandı!';
+          setTimeout(() => {
+            btn.textContent = originalText;
+            btn.disabled = false;
+          }, 1800);
+        } catch (err) {
+          alert('Panoya kopyalanamadı: ' + err.message);
+          btn.textContent = originalText;
+          btn.disabled = false;
+        }
+      }, 30);
+    });
+
     document.getElementById('btnDownload').addEventListener('click', () => {
       if (!addressData) return;
       const btn = document.getElementById('btnDownload');
+      const dialect = document.getElementById('dbDialect').value;
+      const defaultExt = dialect === 'efcore' ? '.cs' : '.sql';
+      const mimeType = dialect === 'efcore' ? 'text/x-csharp;charset=utf-8' : 'application/sql;charset=utf-8';
+
       btn.textContent = 'Oluşturuluyor...';
       btn.disabled = true;
 
       setTimeout(() => {
-        const fullSql = buildSql(false);
-        let fileName = document.getElementById('fileName').value.trim() || 'TurkeyAddressesSeed.sql';
-        if (!fileName.toLowerCase().endsWith('.sql')) fileName += '.sql';
+        const fullContent = buildOutput(false);
+        let fileName = document.getElementById('fileName').value.trim() || ('TurkeyAddressesSeed' + defaultExt);
+        if (!fileName.toLowerCase().endsWith(defaultExt)) {
+          fileName = fileName.replace(/\.(sql|cs)$/i, '') + defaultExt;
+        }
 
-        const blob = new Blob([fullSql], { type: 'application/sql;charset=utf-8' });
+        const blob = new Blob([fullContent], { type: mimeType });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -470,10 +1058,13 @@
         a.click();
         URL.revokeObjectURL(url);
 
-        btn.textContent = 'SQL Dosyasını Oluştur ve İndir';
+        btn.textContent = 'Dosyayı Oluştur ve İndir';
         btn.disabled = false;
       }, 50);
     });
+
+    loadSettings();
+    syncUiVisibility();
 
     (async function autoLoadJson() {
       for (const candidate of ['turkey_addresses.json']) {
